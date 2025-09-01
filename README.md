@@ -1,4 +1,4 @@
-# CPU Performance Improvement Study
+# 💻 CPU Performance Improvement Study
 
 ## 📋 Overview
 This study analyzes performance improvements on Intel and AMD processors by modifying key parameters such as pipeline width, memory bandwidth, number of memory ports, and memory latency.  
