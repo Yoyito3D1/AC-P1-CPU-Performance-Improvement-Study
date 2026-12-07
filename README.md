@@ -1,68 +1,92 @@
-# 💻 CPU Performance Improvement Study
+# What raises IPC? A processor design study with SimpleScalar
 
-## 📋 Overview
-This study analyzes performance improvements on Intel and AMD processors by modifying key parameters such as pipeline width, memory bandwidth, number of memory ports, and memory latency.  
-The goal is to increase the **Instructions Per Cycle (IPC)** of each processor under controlled simulations.
+I changed one microarchitecture parameter at a time (pipeline width, memory bus width, memory ports,
+memory latency) on two simulated processors, an "Intel" and an "AMD" configuration, and measured the
+**instructions per cycle (IPC) on five SPEC CPU2000 benchmarks** with SimpleScalar's out-of-order
+simulator, `sim-outorder`.
 
----
+University project for Computer Architecture (Arquitectura de Computadors), Universitat Rovira i Virgili.
 
-## 🔧 Proposals and Evaluations
+## Method
 
-### Proposal 1: Increase Pipeline Width
-**Description:**  
-- Intel: Doubling the number of instructions per cycle in each pipeline stage slightly improves IPC.  
-- AMD: Doubling pipeline values increases IPC significantly, although it may introduce higher design complexity and latency.
+- **Simulator:** `sim-outorder`, driven by a configuration file per experiment (`-config`).
+- **Benchmarks:** `applu`, `crafty`, `twolf`, `vortex` and `vpr` with their reference inputs. Each
+  `prova<Benchmark>.sh` runs one of them; `allScripts.sh` runs all five in parallel.
+- **Sampling:** every run skips the first 100 million instructions (`-fastfwd 100000000`) and then
+  simulates the next 100 million (`-max:inst 100000000`).
+- **Metric:** `sim_IPC`, read from the simulator's output with `grep` and appended to `resultados`.
+  The spreadsheet averages the five benchmarks for each configuration.
+- **Experiments**, each against the processor's default configuration:
 
-**Observation:**  
-- Intel: Pipeline capacity exceeds the amount of data it can receive.  
-- AMD: The improvement is substantial, achieving higher IPC, which is the goal of this research.
+| Experiment | Change |
+|---|---|
+| Pipeline | Double the fetch queue and the decode, issue and commit widths (in `config`: 16 / 8 / 12 / 16) |
+| Memory bandwidth | Memory bus width `-mem:width 256` (bytes) |
+| Memory ports | `-res:memport 8` |
+| Ports + latency | 8 memory ports and main-memory latency `-mem:lat 2 2` (40 cycles in `configDefault`) |
+| All together | Every change above |
 
----
+## Results
 
-### Proposal 2: Increase Memory Bandwidth
-**Configuration:**  
-- Bandwidth set to 256 bytes/cycle for both Intel and AMD.
+Average IPC over the five benchmarks, from `Resultats simulacions.xlsx`:
 
-**Evaluation:**  
-- Intel: Higher bandwidth increases IPC in one simulator; more memory ports would further enhance IPC.  
-- AMD: Little improvement; increasing bandwidth would raise production costs without meaningful performance gains.
+| Experiment | Intel IPC | Change | AMD IPC | Change |
+|---|---|---|---|---|
+| Default | 3.199 | | 2.641 | |
+| Pipeline | 3.461 | +8.2% | 3.658 | +38.5% |
+| Memory bandwidth | 3.309 | +3.4% | 3.658* | +38.5% |
+| Memory ports | 3.258 | +1.8% | 2.641 | +0.0% |
+| Ports + latency | 3.275 | +2.4% | 2.656 | +0.6% |
+| All together | 3.528 | +10.3% | 3.683 | +39.5% |
 
----
+\* For AMD the spreadsheet measures bandwidth together with the pipeline change.
 
-### Proposal 3: Increase Number of Memory Ports
-**Configuration:**  
-- Maximum memory ports set to 8 for both Intel and AMD.
+Per benchmark, default against all changes together:
 
-**Evaluation:**  
-- Intel: Adding three new memory ports significantly increases IPC. More data is available from L1 cache, reducing stalls.  
-- AMD: Slight improvement in IPC; however, motherboard compatibility should be considered. Still a worthwhile enhancement.
+| Benchmark | Intel | AMD |
+|---|---|---|
+| applu | 4.748 → 5.456 (+14.9%) | 3.551 → 5.537 (+55.9%) |
+| crafty | 2.741 → 2.967 (+8.3%) | 2.413 → 3.129 (+29.7%) |
+| twolf | 3.800 → 3.989 (+4.9%) | 3.043 → 4.343 (+42.7%) |
+| vortex | 2.678 → 3.093 (+15.5%) | 2.382 → 3.228 (+35.5%) |
+| vpr | 2.030 → 2.134 (+5.1%) | 1.814 → 2.181 (+20.2%) |
 
----
+## What the numbers say
 
-### Proposal 4: Reduce Memory Latency
-**Configuration:**  
-- Main memory CAS latency reduced to 2 cycles for both Intel and AMD.
+- **Pipeline width is the change that matters.** It gives most of the gain on both processors, and on
+  the AMD model almost all of it.
+- **On the AMD model the memory system was not the bottleneck.** Eight memory ports changed nothing on
+  their own and cutting memory latency added 0.6%. Feeding data faster doesn't help a pipeline that
+  can't issue more instructions per cycle.
+- **On the Intel model the memory changes help a little** (+1.8% to +3.4% on their own), and combining
+  everything gives +10.3%, a bit more than the pipeline alone.
+- **Gains depend on the program.** With all changes, `applu` gains 56% on the AMD model and `vpr` 20%.
+- **Simulated hardware is free; real hardware isn't.** Doubling every pipeline stage needs a wider
+  out-of-order core to track the extra dependencies, and a 2-cycle main memory isn't realistic. The study
+  shows where the bottleneck is, not a design to build.
 
-**Evaluation:**  
-- Intel: Reduced latency improves IPC slightly; bandwidth and ports already sufficient.  
-- AMD: Lower latency can marginally improve IPC, but requires changes to internal components.
+Two Intel cells repeat another benchmark's value (`crafty` equals `vpr` in the bandwidth table, and
+`crafty` equals `vortex` in the ports table), so read those two Intel rows with care.
 
----
+## Run it
 
-## 📊 Final Conclusions
-- **Pipeline improvements**:  
-  - Intel: IPC increased by 8.19%  
-  - AMD: IPC increased by 38.58%  
-  Increasing instructions per stage allows more parallelism per cycle.
+You need SimpleScalar (`sim-outorder` on the `PATH`) and the SPEC CPU2000 binaries and reference
+inputs, which are not in this repository. The scripts use absolute paths from the lab machines
+(from the machine they were written on); change `dir`, the `cd` line and the `-config` path in each `prova*.sh` first.
 
-- **Memory improvements**:  
-  - Bandwidth, ports, and latency tuning slightly improve IPC, particularly on Intel.  
-  - AMD benefits are smaller but noticeable when adjusting memory ports.
+```bash
+cd "FITXERS SIMULACIO"
+./allScripts.sh     # runs the five benchmarks in parallel, appends sim_IPC to resultados
+```
 
-**Additional notes:**  
-- Increasing instructions per pipeline stage requires sophisticated out-of-order execution hardware to handle dependencies and control hazards.  
-- The memory subsystem improvements help processors better utilize their high instruction processing capability by ensuring instructions and data arrive efficiently.
+## Project structure
 
-> Summary: Optimizing the pipeline and memory configuration leads to higher IPC, but practical implementation would require advanced hardware and careful design considerations.
-
----
+```
+FITXERS SIMULACIO/
+  configDefault          Default processor configuration
+  config                 Configuration with every change applied (the AMD "all together" run)
+  prova<Benchmark>.sh    One benchmark under sim-outorder
+  allScripts.sh          All five in parallel
+  resultados             Raw sim_IPC output
+Resultats simulacions.xlsx   IPC tables and charts per experiment, one sheet per processor
+```
